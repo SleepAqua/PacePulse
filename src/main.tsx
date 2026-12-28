@@ -14,7 +14,8 @@ ReactDOM.createRoot(rootElement).render(
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch((error) => {
+    // Relative URL keeps the scope inside the app's folder on GitHub Pages.
+    navigator.serviceWorker.register('./sw.js').catch((error) => {
       console.warn('Service Worker registration failed:', error);
     });
   });

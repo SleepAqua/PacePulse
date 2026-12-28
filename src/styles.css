@@ -176,10 +176,93 @@ button:disabled {
 }
 
 .timer-display {
-  font-size: 2.5rem;
-  margin: 12px 0 0;
+  font-size: clamp(3.2rem, 11vw, 5.5rem);
+  line-height: 1;
+  margin: 14px 0 0;
   color: #38bdf8;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.status-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.phase-pill {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
+}
+
+.phase-pill.phase-exercise {
+  background: rgba(52, 211, 153, 0.16);
+  color: #6ee7b7;
+}
+
+.phase-pill.phase-rest {
+  background: rgba(251, 191, 36, 0.16);
+  color: #fcd34d;
+}
+
+.phase-pill.phase-done {
+  background: rgba(56, 189, 248, 0.2);
+  color: #7dd3fc;
+}
+
+.loop-count {
+  color: #94a3b8;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.current-move {
+  margin: 12px 0 0;
+}
+
+.progress-track {
+  margin-top: 14px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2563eb, #38bdf8);
+  transition: width 300ms ease;
+}
+
+.complete-banner p {
+  margin: 4px 0 0;
+}
+
+.app-footer {
+  color: #64748b;
+  font-size: 0.82rem;
+  text-align: center;
+  padding: 8px 0 24px;
+}
+
+.audio-upload-row {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.file-upload {
+  font-size: 0.9rem;
+  color: #cbd5e1;
 }
 
 .audio-list {
@@ -472,9 +555,21 @@ button:disabled {
   .app-shell {
     padding: 12px;
   }
-  .mode-switcher,
-  .field-row,
-  .control-row {
+  .mode-switcher {
+    gap: 8px;
+  }
+  .mode-switcher button {
+    padding: 12px 8px;
+    font-size: 0.9rem;
+  }
+  .field-row {
     grid-template-columns: 1fr;
+  }
+  .control-row {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+  .control-row button {
+    width: 100%;
   }
 }

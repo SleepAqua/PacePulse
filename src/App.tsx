@@ -38,6 +38,39 @@ type AudioDB = {
 const DB_NAME = 'pacepulse-audio';
 const DB_STORE = 'audio-clips';
 const HISTORY_STORE = 'workout-history';
+const SETTINGS_KEY = 'pacepulse-settings-v1';
+
+type Settings = {
+  hiitLoops: number | string;
+  exerciseMinutes: number | string;
+  exerciseSeconds: number | string;
+  restMinutes: number | string;
+  restSeconds: number | string;
+  muscleSets: number | string;
+  muscleGroup: MuscleGroup;
+  muscleRestMinutes: number | string;
+  muscleRestSeconds: number | string;
+};
+
+const loadSettings = (): Partial<Settings> => {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    return raw ? (JSON.parse(raw) as Partial<Settings>) : {};
+  } catch {
+    return {};
+  }
+};
+
+const savedSettings = loadSettings();
+
+// Local calendar date (YYYY-MM-DD). toISOString() is UTC, which files morning
+// workouts in UTC+ zones (and late-evening ones in UTC- zones) under the wrong day.
+const localDateString = (date: Date = new Date()) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
 
 const dbPromise = openDB<AudioDB>(DB_NAME, 2, {
   upgrade(db) {
@@ -125,12 +158,12 @@ const HIIT_MOVES = [
 
 const App = () => {
   const [mode, setMode] = useState<Mode>('HIIT');
-  const [hiitLoops, setHiitLoops] = useState<number | string>(20);
+  const [hiitLoops, setHiitLoops] = useState<number | string>(savedSettings.hiitLoops ?? 20);
   // HIIT defaults: 0:40 exercise, 0:20 rest
-  const [exerciseMinutes, setExerciseMinutes] = useState<number | string>(0);
-  const [exerciseSeconds, setExerciseSeconds] = useState<number | string>(40);
-  const [restMinutes, setRestMinutes] = useState<number | string>(0);
-  const [restSeconds, setRestSeconds] = useState<number | string>(20);
+  const [exerciseMinutes, setExerciseMinutes] = useState<number | string>(savedSettings.exerciseMinutes ?? 0);
+  const [exerciseSeconds, setExerciseSeconds] = useState<number | string>(savedSettings.exerciseSeconds ?? 40);
+  const [restMinutes, setRestMinutes] = useState<number | string>(savedSettings.restMinutes ?? 0);
+  const [restSeconds, setRestSeconds] = useState<number | string>(savedSettings.restSeconds ?? 20);
   const [hiitActivePhase, setHiitActivePhase] = useState<'exercise' | 'rest' | 'idle'>('idle');
   const [hiitSecondsLeft, setHiitSecondsLeft] = useState(40);
   const [hiitCurrentLoop, setHiitCurrentLoop] = useState(1);
@@ -138,10 +171,10 @@ const App = () => {
   const [hiitPaused, setHiitPaused] = useState(false);
   const [hiitMove, setHiitMove] = useState<string>('');
   const [hiitLastCategory, setHiitLastCategory] = useState<string | null>(null);
-  const [muscleSets, setMuscleSets] = useState<number | string>(4);
-  const [muscleGroup, setMuscleGroup] = useState<MuscleGroup>('Chest');
-  const [muscleRestMinutes, setMuscleRestMinutes] = useState<number | string>(2);
-  const [muscleRestSeconds, setMuscleRestSeconds] = useState<number | string>(30);
+  const [muscleSets, setMuscleSets] = useState<number | string>(savedSettings.muscleSets ?? 4);
+  const [muscleGroup, setMuscleGroup] = useState<MuscleGroup>(savedSettings.muscleGroup ?? 'Chest');
+  const [muscleRestMinutes, setMuscleRestMinutes] = useState<number | string>(savedSettings.muscleRestMinutes ?? 2);
+  const [muscleRestSeconds, setMuscleRestSeconds] = useState<number | string>(savedSettings.muscleRestSeconds ?? 30);
   const [setRepsInput, setSetRepsInput] = useState('');
   const [completedSets, setCompletedSets] = useState<number[]>([]);
   const [muscleSecondsLeft, setMuscleSecondsLeft] = useState(0);
@@ -155,13 +188,14 @@ const App = () => {
   const [audioPlaying, setAudioPlaying] = useState(false);
   const audioUrls = useRef<string[]>([]);
   const [workoutHistory, setWorkoutHistory] = useState<WorkoutEntry[]>([]);
-  const [selectedHistoryDate, setSelectedHistoryDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [selectedHistoryDate, setSelectedHistoryDate] = useState<string>(localDateString());
   const sessionStartTime = useRef<number>(0);
   const hiddenAtRef = useRef<number | null>(null);
   const bgNotifIntervalRef = useRef<number | null>(null);
   const lastBgNotificationRef = useRef<Notification | null>(null);
   const hiitSecondsRef = useRef<number>(hiitSecondsLeft);
   const hiitPhaseRef = useRef<'exercise' | 'rest' | 'idle'>(hiitActivePhase);
+  const wakeLockRef = useRef<WakeLockSentinel | null>(null);
 
   const createAudioUrl = (blob: Blob) => {
     const url = URL.createObjectURL(blob);
@@ -210,6 +244,60 @@ const App = () => {
       setRestSeconds(20);
     }
   }, [mode]);
+
+  // Remember timer settings between visits
+  useEffect(() => {
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+        hiitLoops,
+        exerciseMinutes,
+        exerciseSeconds,
+        restMinutes,
+        restSeconds,
+        muscleSets,
+        muscleGroup,
+        muscleRestMinutes,
+        muscleRestSeconds,
+      }));
+    } catch {
+      // storage unavailable (private mode); settings just won't persist
+    }
+  }, [hiitLoops, exerciseMinutes, exerciseSeconds, restMinutes, restSeconds, muscleSets, muscleGroup, muscleRestMinutes, muscleRestSeconds]);
+
+  // Keep the screen awake while a session is running
+  useEffect(() => {
+    const active = (hiitRunning && !hiitPaused) || (musclePhase === 'resting' && !musclePaused);
+    const request = async () => {
+      if (!active || wakeLockRef.current || !('wakeLock' in navigator)) return;
+      try {
+        wakeLockRef.current = await navigator.wakeLock.request('screen');
+        wakeLockRef.current.addEventListener('release', () => {
+          wakeLockRef.current = null;
+        });
+      } catch {
+        // denied or unsupported
+      }
+    };
+    const release = async () => {
+      if (!wakeLockRef.current) return;
+      try {
+        await wakeLockRef.current.release();
+      } catch {
+        // already released
+      }
+      wakeLockRef.current = null;
+    };
+    const onVisibility = () => {
+      if (!document.hidden && active) request();
+    };
+    if (active) {
+      request();
+    } else {
+      release();
+    }
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [hiitRunning, hiitPaused, musclePhase, musclePaused]);
 
   const playRewardAudio = () => {
     if (rewardAudioRef.current) {
@@ -294,11 +382,22 @@ const App = () => {
 
   const remainingSeconds = hiitRunning && hiitActivePhase !== 'idle' ? hiitSecondsLeft : musclePhase === 'resting' ? muscleSecondsLeft : null;
   const remainingDisplay = remainingSeconds !== null ? formatTime(remainingSeconds) : null;
+  const hiitLoopsNum = Number(hiitLoops) || 0;
+  const phaseTotal = hiitActivePhase === 'rest' ? getSeconds(restMinutes, restSeconds) : getSeconds(exerciseMinutes, exerciseSeconds);
+  const loopFraction = hiitActivePhase !== 'idle' && phaseTotal > 0 ? Math.min(1, Math.max(0, 1 - hiitSecondsLeft / phaseTotal)) : 0;
+  const hiitProgress = hiitComplete
+    ? 100
+    : hiitLoopsNum > 0
+      ? Math.min(100, ((Math.min(hiitCurrentLoop, hiitLoopsNum) - 1 + loopFraction) / hiitLoopsNum) * 100)
+      : 0;
+  const muscleProgress = Number(muscleSets) > 0 ? Math.min(100, (completedSets.length / Number(muscleSets)) * 100) : 0;
 
   const saveWorkoutEntry = async (entry: Omit<WorkoutEntry, 'id'>) => {
     try {
       const db = await dbPromise;
-      await db.add(HISTORY_STORE, entry);
+      const id = await db.add(HISTORY_STORE, entry);
+      // Keep the in-memory list in sync so History reflects the session without a reload.
+      setWorkoutHistory((prev) => [...prev, { ...entry, id: Number(id) }]);
     } catch (error) {
       console.warn('Failed to save workout entry:', error);
     }
@@ -331,7 +430,7 @@ const App = () => {
     for (let i = 0; i < days; i++) {
       const d = new Date();
       d.setDate(now.getDate() - i);
-      const dateStr = d.toISOString().split('T')[0];
+      const dateStr = localDateString(d);
       data[dateStr] = { duration: 0, types: [], dayNum: d.getDate() };
     }
 
@@ -384,7 +483,7 @@ const App = () => {
       playRewardAudio();
 
       // Save workout to history
-      const today = new Date().toISOString().split('T')[0];
+      const today = localDateString();
       const duration = Math.round((Date.now() - sessionStartTime.current) / 1000);
 
       if (mode === 'Muscle Training') {
@@ -710,6 +809,13 @@ const App = () => {
         </div>
       ) : null}
 
+      {sessionComplete ? (
+        <div className="complete-banner" role="status" aria-live="polite">
+          <strong>Session complete!</strong>
+          <p>{activeAudioName ? `Rewarding with: ${activeAudioName}` : 'Playing beep reward.'}</p>
+        </div>
+      ) : null}
+
       <section className="mode-switcher">
         {(['HIIT', 'Muscle Training', 'Miscellaneous', 'History'] as Mode[]).map((option) => (
           <button
@@ -883,10 +989,17 @@ const App = () => {
               </div>
 
               <div className="status-card">
-                <p>Loop {Math.min(hiitCurrentLoop, Number(hiitLoops) || 0)} / {Number(hiitLoops) || 0}</p>
-                <p>Phase: {hiitActivePhase === 'idle' ? 'Idle' : hiitActivePhase}</p>
+                <div className="status-head">
+                  <span className={`phase-pill phase-${hiitActivePhase}`}>
+                    {hiitActivePhase === 'idle' ? 'Ready' : hiitActivePhase === 'exercise' ? (mode === 'HIIT' ? 'Exercise' : 'Timing') : 'Rest'}
+                  </span>
+                  <span className="loop-count">Loop {Math.min(hiitCurrentLoop, hiitLoopsNum)} / {hiitLoopsNum}</span>
+                </div>
                 <p className="timer-display">{formatTime(hiitSecondsLeft)}</p>
-                {hiitMove ? <p style={{marginTop:8}}>Current move: <strong>{hiitMove}</strong></p> : null}
+                <div className="progress-track" aria-hidden="true">
+                  <div className="progress-fill" style={{ width: `${hiitProgress}%` }} />
+                </div>
+                {hiitMove ? <p className="current-move">Current move: <strong>{hiitMove}</strong></p> : null}
               </div>
 
               <div className="control-row">
@@ -957,10 +1070,17 @@ const App = () => {
               </div>
 
               <div className="status-card">
-                <p>Completed sets: {completedSets.length} / {muscleSets}</p>
-                <p>Phase: {musclePhase === 'waiting' ? 'Input reps' : musclePhase === 'resting' ? 'Resting' : 'Done'}</p>
+                <div className="status-head">
+                  <span className={`phase-pill phase-${musclePhase === 'resting' ? 'rest' : musclePhase === 'done' ? 'done' : 'idle'}`}>
+                    {musclePhase === 'waiting' ? 'Input reps' : musclePhase === 'resting' ? 'Resting' : 'Done'}
+                  </span>
+                  <span className="loop-count">Sets {completedSets.length} / {muscleSets}</span>
+                </div>
                 {musclePhase === 'resting' ? <p className="timer-display">{formatTime(muscleSecondsLeft)}</p> : null}
-                <p>Total reps: {totalReps}</p>
+                <div className="progress-track" aria-hidden="true">
+                  <div className="progress-fill" style={{ width: `${muscleProgress}%` }} />
+                </div>
+                <p className="current-move">Total reps: {totalReps}</p>
               </div>
               <div className="field-row vertical">
                 <label>
@@ -1011,10 +1131,16 @@ const App = () => {
             <h2>Audio Reward</h2>
           </div>
           <div className="panel-body">
-            <label className="file-upload">
-              Upload audio files or folders
-              <input type="file" accept="audio/*" multiple onChange={handleAudioUpload} {...({ webkitdirectory: true, directory: true } as any)} />
-            </label>
+            <div className="field-row audio-upload-row">
+              <label className="file-upload">
+                Add audio files
+                <input type="file" accept="audio/*" multiple onChange={handleAudioUpload} />
+              </label>
+              <label className="file-upload">
+                Add a folder
+                <input type="file" accept="audio/*" multiple onChange={handleAudioUpload} {...({ webkitdirectory: true, directory: true } as any)} />
+              </label>
+            </div>
             <div className="field-row audio-control-row">
               <button type="button" onClick={playRewardAudio} disabled={audioPlaying}>
                 Play reward now
@@ -1037,15 +1163,12 @@ const App = () => {
                 ))}
               </ul>
             )}
-            {sessionComplete && (
-              <div className="complete-banner">
-                <strong>Session complete!</strong>
-                <p>{activeAudioName ? `Rewarding with: ${activeAudioName}` : 'Playing beep reward.'}</p>
-              </div>
-            )}
           </div>
         </section>
       </main>
+      <footer className="app-footer">
+        PacePulse v1.7.0 · works offline · your data stays on this device
+      </footer>
     </div>
   );
 };
