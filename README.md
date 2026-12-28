@@ -1,29 +1,47 @@
 # PacePulse
 
-PacePulse is a compact workout app for HIIT and muscle training. It works offline and stores workout history locally so your data stays on your device.
+PacePulse is a compact, offline workout timer for HIIT and muscle training. It keeps workout history on your device, remembers your timer settings, and can play a random reward clip when a session completes.
 
-This repository ships as a native wrapper using Capacitor (Android) or as an installable web app. It is no longer focused solely on a PWA distribution.
+## Download
+
+- Web app (installable PWA): https://sleepaqua.github.io/PacePulse/
+  Open it in Chrome/Edge/Safari and choose "Install app" or "Add to Home Screen".
+- Android APK: https://github.com/SleepAqua/PacePulse/releases/latest
+  Download the `.apk` on your phone and allow installs from this source when prompted.
+
+The same code ships both ways: a Capacitor Android wrapper and a PWA built from `dist/`.
 
 ## Features
-- HIIT Timer: configurable exercise/rest intervals and loop counts
+- HIIT Timer: configurable exercise/rest intervals and loop counts, with a random move each exercise interval
 - Muscle Training: log sets and reps, with an automatic rest countdown between sets
-- Just a timer: a lightweight timer mode for ad-hoc timing (does not record history)
-- Workout history: view saved workouts by date and see aggregated stats for the last 30 days
-- Audio rewards: upload audio files or folders; the app plays a random reward clip when a session completes
+- Just A Timer: a lightweight timer mode for ad-hoc timing (does not record history)
+- Workout history: saved workouts by local calendar date, plus totals for the last 30 days
+- Audio rewards: add audio files or a folder; a random clip plays when a session completes
+- Remembers settings between visits, keeps the screen awake during a session, and shows a large glanceable timer with session progress
+- Installable on Android home screens and on the desktop; works offline after the first load
 
 ## Quick start
-1. Open the app in a browser or on your device (installed web app / Capacitor wrapper)
-2. Choose a mode (`HIIT`, `Muscle Training`, or `Just a timer`)
+1. Open the app in a browser or on your device (installed web app / Android app)
+2. Choose a mode (`HIIT`, `Muscle Training`, or `Just A Timer`)
 3. Configure minutes and seconds for exercise/rest
-4. (Optional) Upload audio files or a folder in the Audio panel
-5. Tap `Start` to begin; use `Pause` during rest when needed
-6. View results in `History` (sessions from `Just a timer` are not recorded)
+4. (Optional) Add audio files or a folder in the Audio panel
+5. Tap `Start` to begin; use `Pause` when needed
+6. View results in `History` (sessions from `Just A Timer` are not recorded)
 
 ## Privacy & offline
-- All workout history and uploaded audio are stored locally using IndexedDB. Nothing is uploaded by default.
+- All workout history and uploaded audio are stored locally using IndexedDB. Nothing is uploaded.
 - The app works offline after installation.
 
- ## Changelog
+## Changelog
+### v1.7.0
+- Settings (loops, exercise/rest times, muscle group, sets, rest) are remembered between visits
+- Screen stays awake while a workout timer is running
+- Larger timer display, phase badge and session progress bar; completion banner shown at the top of the app
+- Audio can now be added as individual files or as a folder (file picker previously only allowed folders)
+- History is filed under your local date instead of the UTC date, and new sessions appear in History without a reload
+- Web build works from a sub-path (GitHub Pages), registers its service worker correctly and caches its app shell for offline use
+- Android: version 1.7.0, signed release build, AGP 8.5.2
+
 ### v1.6.1
 - Fix: `Just A Timer` no longer displays HIIT moves; only `HIIT` mode shows moves
 - UI: renaming display label to `Just A Timer` (capital "A")
@@ -127,32 +145,30 @@ Full Body
 - Various improvements to audio playback, timers, and UI
 
 ## Building for Android (developer)
-Prerequisites: Node.js, npm, Java JDK, Android Studio / SDK installed.
+Prerequisites: Node.js, npm, JDK 17, Android SDK (platform 34).
 
-To build and run locally:
 ```bash
-npm install
+npm install            # also patches Capacitor's Android module for AGP 8
 npm run build
-npm run cap:copy
-npm run cap:open
-```
-
-To produce an Android App Bundle (AAB) or APK from the Android project:
-```bash
-# From the project root
-npm run build
-npm run cap:copy
-# then build in the android folder
+npm run cap:copy       # copies dist/ into android/app/src/main/assets/public
 cd android
-# build an AAB
-./gradlew.bat bundleRelease
-# build an unsigned release APK
-./gradlew.bat assembleRelease
+./gradlew assembleRelease   # Gradle 8.7 wrapper, AGP 8.5.2
 ```
 
-The outputs will be in `android/app/build/outputs/`:
-- App Bundle: `bundle/release/*.aab`
-- APK: `apk/release/*.apk`
+The APK lands in `android/app/build/outputs/apk/release/app-release.apk`.
+
+Release signing is read from `android/keystore.properties` (not committed):
+
+```properties
+storeFile=/absolute/path/to/pacepulse-release.jks
+storePassword=...
+keyAlias=pacepulse
+keyPassword=...
+```
+
+Without that file the release build is unsigned. Keep the keystore somewhere safe — Play Store updates must be signed with the same key.
+
+The web app deploys automatically to GitHub Pages from `main` via `.github/workflows/deploy-pages.yml`.
 
 ## Notes & troubleshooting
 - Folder upload works in Chrome and most modern browsers; browser support for directory selection varies.
