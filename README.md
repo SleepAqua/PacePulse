@@ -4,10 +4,11 @@ PacePulse is a compact, offline workout timer for HIIT and muscle training. It k
 
 ## Download
 
-- Web app (installable PWA): https://sleepaqua.github.io/PacePulse/
+- Web app (installable PWA): https://sleepaqua.github.io/demos/pacepulse/
   Open it in Chrome/Edge/Safari and choose "Install app" or "Add to Home Screen".
 - Android APK: https://github.com/SleepAqua/PacePulse/releases/latest
   Download the `.apk` on your phone and allow installs from this source when prompted.
+- Promo video (21 s, MP4): https://sleepaqua.github.io/assets/pacepulse-promo.mp4
 
 The same code ships both ways: a Capacitor Android wrapper and a PWA built from `dist/`.
 
